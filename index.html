@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Noxes Trade</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:Arial,sans-serif}
+body{background:#071026;color:#fff}
+header{background:#0a1a3a;padding:15px 20px;display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #1e90ff;position:sticky;top:0;z-index:10}
+.logo{display:flex;align-items:center;gap:10px;font-size:22px;font-weight:bold;color:#4da3ff}
+.logo svg{width:35px;height:35px}
+.balance{background:#122a5e;padding:8px 15px;border-radius:20px;font-weight:bold}
+.ticker{background:#0a1a3a;overflow:hidden;white-space:nowrap;padding:8px 0;border-bottom:1px solid #1e3a6e}
+.ticker span{display:inline-block;padding:0 20px;animation:jalan 20s linear infinite}
+@keyframes jalan{from{transform:translateX(100%)}to{transform:translateX(-100%)}}
+.container{max-width:1100px;margin:auto;padding:20px}
+.chart-box{background:#0d214d;border-radius:15px;padding:15px;margin-bottom:20px}
+canvas{width:100%;height:250px;background:#081633;border-radius:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-bottom:20px}
+.card{background:#0d214d;padding:15px;border-radius:12px;cursor:pointer;border:2px solid transparent}
+.card:hover{border-color:#1e90ff}
+.card.active{border-color:#00d4ff;background:#12306e}
+.price{font-size:18px;font-weight:bold;margin:5px 0}
+.up{color:#00e676}.down{color:#ff5252}
+.trade{display:grid;grid-template-columns:1fr 1fr;gap:15px}
+.panel{background:#0d214d;padding:20px;border-radius:15px}
+button{width:100%;padding:12px;border:none;border-radius:10px;font-weight:bold;cursor:pointer;margin-top:10px}
+.buy{background:#00c853;color:#fff}.sell{background:#ff1744;color:#fff}
+input{width:100%;padding:12px;border-radius:10px;border:none;margin-top:10px;background:#081633;color:#fff}
+.portfolio div{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #1e3a6e}
+@media(max-width:600px){.trade{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<header>
+<div class="logo">
+<svg viewBox="0 0 24 24" fill="none"><path d="M3 17L8 10L12 14L18 5L21 8" stroke="#00d4ff" stroke-width="2.5" stroke-linecap="round"/><path d="M3 20H21" stroke="#1e90ff" stroke-width="2"/></svg>
+Noxes Trade
+</div>
+<div class="balance">💰 $<span id="saldo">100000</span></div>
+</header>
+
+<div class="ticker"><span id="tickerText"></span></div>
+
+<div class="container">
+<div class="chart-box">
+<h2 id="chartTitle">BTC / USD</h2>
+<p>Harga: $<span id="chartPrice">0</span> <span id="chartChange"></span></p>
+<canvas id="chart" width="1000" height="250"></canvas>
+</div>
+
+<h3 style="margin-bottom:10px">📈 Pasar Crypto & Saham - Klik Buat Liat Grafik</h3>
+<div class="grid" id="marketGrid"></div>
+
+<div class="trade">
+<div class="panel">
+<h3>⚡ Trading Panel</h3>
+<p id="selectedName">Pilih pasar dulu</p>
+<input type="number" id="amount" placeholder="Jumlah USD cth: 1000" value="1000">
+<button class="buy" onclick="trade('buy')">BELI</button>
+<button class="sell" onclick="trade('sell')">JUAL</button>
+<p id="msg" style="margin-top:10px;color:#00d4ff"></p>
+</div>
+<div class="panel portfolio">
+<h3>💼 Portfolio Lu</h3>
+<div id="portList">Belum punya apa-apa</div>
+<p style="margin-top:10px">Total: $<span id="totalPort">0</span></p>
+</div>
+</div>
+</div>
+
+<script>
+let saldo = 100000;
+let selected = null;
+let portfolio = {};
+let assets = [
+{name:"BTC",label:"Bitcoin",price:67000},
+{name:"ETH",label:"Ethereum",price:3500},
+{name:"SOL",label:"Solana",price:170},
+{name:"XRP",label:"Ripple",price:0.62},
+{name:"DOGE",label:"Dogecoin",price:0.16},
+{name:"ADA",label:"Cardano",price:0.45},
+{name:"AAPL",label:"Apple Saham",price:227},
+{name:"TSLA",label:"Tesla Saham",price:248},
+{name:"NVDA",label:"Nvidia",price:131},
+{name:"BBCA",label:"BCA",price:10250},
+];
+assets.forEach(a=>{a.history=[a.price];a.change=0});
+const grid=document.getElementById('marketGrid');
+function renderMarket(){
+grid.innerHTML='';
+assets.forEach((a,i)=>{
+let ch=a.change>=0?'up':'down';
+let sign=a.change>=0?'+':'';
+let div=document.createElement('div');
+div.className='card'+(selected===a?' active':'');
+div.onclick=()=>{selected=a;renderMarket();updateChartTitle()};
+div.innerHTML=`<b>${a.name}</b> <small>${a.label}</small><div class="price">$${a.price.toFixed(a.price<1?4:2)}</div><div class="${ch}">${sign}${a.change.toFixed(2)}%</div>`;
+grid.appendChild(div);
+});
+document.getElementById('tickerText').innerText=assets.map(a=>`${a.name} $${a.price.toFixed(2)}`).join('  •  ');
+}
+function updateChartTitle(){
+if(!selected)return;
+document.getElementById('chartTitle').innerText=`${selected.name} / USD - ${selected.label}`;
+document.getElementById('selectedName').innerText=`${selected.name} - $${selected.price.toFixed(2)}`;
+}
+function drawChart(){
+if(!selected)return;
+let c=document.getElementById('chart'),ctx=c.getContext('2d');
+ctx.clearRect(0,0,c.width,c.height);
+let h=selected.history;
+let min=Math.min(...h),max=Math.max(...h),range=max-min||1;
+ctx.beginPath();
+h.forEach((p,i)=>{
+let x=i/(h.length-1||1)*c.width;
+let y=c.height-((p-min)/range)*(c.height-40)-20;
+i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+});
+ctx.strokeStyle='#00d4ff';ctx.lineWidth=3;ctx.stroke();
+ctx.lineTo(c.width,c.height);ctx.lineTo(0,c.height);ctx.closePath();
+ctx.fillStyle='rgba(0,212,255,0.15)';ctx.fill();
+document.getElementById('chartPrice').innerText=selected.price.toFixed(selected.price<1?4:2);
+let chEl=document.getElementById('chartChange');
+chEl.innerText=(selected.change>=0?'▲ +':'▼ ')+selected.change.toFixed(2)+'%';
+chEl.className=selected.change>=0?'up':'down';
+}
+function trade(type){
+if(!selected){alert('Pilih pasar dulu Met!');return}
+let amt=parseFloat(document.getElementById('amount').value);
+if(!amt||amt<=0)return;
+let qty=amt/selected.price;
+if(type==='buy'){
+if(amt>saldo){document.getElementById('msg').innerText='Saldo kurang Met!';return}
+saldo-=amt;
+portfolio[selected.name]=(portfolio[selected.name]||0)+qty;
+document.getElementById('msg').innerText=`✅ Beli ${qty.toFixed(4)} ${selected.name}`;
+}else{
+if(!portfolio[selected.name]||portfolio[selected.name]<qty){document.getElementById('msg').innerText='Koin lu kurang!';return}
+portfolio[selected.name]-=qty; saldo+=amt;
+document.getElementById('msg').innerText=`✅ Jual ${qty.toFixed(4)} ${selected.name}`;
+}
+updateUI();
+}
+function updateUI(){
+document.getElementById('saldo').innerText=saldo.toFixed(0);
+let total=0,html='';
+for(let k in portfolio){
+if(portfolio[k]<=0.0001)continue;
+let a=assets.find(x=>x.name===k);
+let val=portfolio[k]*a.price; total+=val;
+html+=`<div><span>${k} (${portfolio[k].toFixed(4)})</span><b>$${val.toFixed(2)}</b></div>`;
+}
+document.getElementById('portList').innerHTML=html||'Belum punya apa-apa';
+document.getElementById('totalPort').innerText=(saldo+total).toFixed(2);
+}
+setInterval(()=>{
+assets.forEach(a=>{
+let diff=(Math.random()-0.48)*a.price*0.02;
+a.price+=diff;
+a.change=diff/a.price*100+(Math.random()-0.5);
+a.history.push(a.price);
+if(a.history.length>60)a.history.shift();
+});
+renderMarket(); drawChart(); updateUI(); updateChartTitle();
+},1500);
+selected=assets[0];
+renderMarket(); drawChart(); updateUI();
+</script>
+</body>
+</html>
